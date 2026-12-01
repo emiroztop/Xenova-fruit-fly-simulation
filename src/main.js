@@ -4,6 +4,7 @@ import { BrainView } from './brain-view.js';
 import { FlyScene } from './scene.js';
 import { FlyController } from './controller.js';
 import { populations } from './stimulus.js';
+import './hormones.js'; // window.flyNeuroTick ve window.flyHormones'u kurar
 const assetBase = new URL(import.meta.env.BASE_URL, document.baseURI).href;
 configureAssetBase(assetBase);
 const $ = (id) => document.getElementById(id);
@@ -27,6 +28,7 @@ let scene,
   loading = false,
   disposed = false;
 const controller = new FlyController();
+window.flyController = controller;
 function openSetup(title, detail, error = false) {
   $('workspace').inert = true;
   if (view) view.enabled = false;
@@ -120,17 +122,58 @@ function fail(message) {
   openSetup('Setup interrupted', message, true);
 }
 function sendPulse(indices, options = {}) {
-  if (!ready || !indices.length) return;
+  if (!ready) return;
+  if (!indices || !indices.length) {
+    console.warn('sendPulse: boş indices, darbe gönderilmedi', options);
+    return;
+  }
   $('paint-hint').textContent = `${indices.length.toLocaleString()} neurons selected`;
   worker.postMessage({
     type: 'pulse',
     indices,
-    strength: Number($('strength').value),
+    strength: options.strength ?? Number($('strength').value),
     profile: options.profile ?? 'paint',
     replace: options.replace === true,
   });
   request();
 }
+
+// LLM köprüsü için: preset grubuna doğrudan, sürekli darbe gönder
+window.flyDrive = (key, strength = 160) => {
+  if (!ready || !groups) {
+    console.warn('flyDrive: simülasyon hazır değil', { ready, hasGroups: !!groups, key });
+    return false;
+  }
+  const groupKey = key === 'escape' ? 'escapeInput' : key;
+  const idx = groups[groupKey];
+  if (!idx || !idx.length) {
+    console.warn(`flyDrive: "${groupKey}" grubu boş veya yok`, {
+      key,
+      groupKey,
+      groupsKeys: Object.keys(groups),
+      lengths: Object.fromEntries(
+        Object.entries(groups).map(([k, v]) => [k, Array.isArray(v) ? v.length : typeof v]),
+      ),
+    });
+    return false;
+  }
+  const turn = key === 'left' || key === 'right';
+  console.log('flyDrive', key, '→', idx.length, 'neurons');
+  sendPulse(idx, {
+    profile: turn ? 'turn' : key === 'escape' ? 'paint' : 'drive',
+    replace: true,
+    strength,
+  });
+  return true;
+};
+
+// Görsel algı için: herhangi bir nöron grubuna verilen frekansta kısa darbe
+window.flyStimulate = (indices, strength, replace = false) => {
+  if (!ready || !indices?.length) return false;
+  sendPulse(indices, { profile: 'paint', replace, strength: Math.round(strength) });
+  return true;
+};
+
 function request() {
   clearTimeout(timer);
   if (!ready || paused || pending || resetting || document.hidden) return;
@@ -248,9 +291,12 @@ async function start(forceCPU = false) {
       lastResult = now;
       const rate = (m.steps * 0.1) / Math.max(elapsed, 0.001);
       simRate = simRate ? simRate * 0.85 + rate * 0.15 : rate;
-      const pose = controller.advance(m.rates, m.steps * 0.0001);
+      let pose = controller.advance(m.rates, m.steps * 0.0001);
+      if (window.flyCollide?.(controller)) pose = controller.pose();
       scene.update(pose);
+      window.flyPose = pose;
       view.result(m.firing, m.counts, m.tick);
+      window.flyNeuroTick?.(m.firing, m.counts, m.steps * 0.0001);
       const r = controller.rates;
       $('behavior').textContent = pose.behavior;
       document.querySelector('.body-state').dataset.rest = String(
@@ -300,6 +346,7 @@ async function boot() {
     scene?.dispose();
     view?.dispose();
     scene = new FlyScene($('fly'));
+    window.flyScene = scene;
     scene.onCameraChange = (mode) => {
       for (const camera of ['side', 'top', 'follow'])
         $('camera-' + camera).setAttribute('aria-pressed', mode === camera);
@@ -318,6 +365,14 @@ async function boot() {
     const failed = results.find((r) => r.status === 'rejected');
     if (failed) throw failed.reason;
     groups = populations(results[0].value);
+    window.flyNeurons = results[0].value;
+    window.groups = groups; // teşhis için dışa aktarıldı
+    // Anahtar ve uzunlukları konsola yaz
+    console.table(
+      Object.fromEntries(
+        Object.entries(groups).map(([k, v]) => [k, Array.isArray(v) ? v.length : typeof v]),
+      ),
+    );
     assetsReady = true;
     $('anatomy-status').hidden = true;
     $('start').disabled = false;
@@ -364,10 +419,17 @@ for (const button of document.querySelectorAll('[data-preset]'))
   button.onclick = () => {
     if (!ready || !groups) return;
     const key = button.dataset.preset;
-    view.preset(
-      groups[key === 'escape' ? 'escapeInput' : key],
-      key === 'left' || key === 'right' ? 'turn' : 'paint',
-    );
+    const idx = groups[key === 'escape' ? 'escapeInput' : key];
+    if (!idx?.length) {
+      console.warn(`preset "${key}": grubu boş`, {
+        groupsKeys: Object.keys(groups),
+        lengths: Object.fromEntries(
+          Object.entries(groups).map(([k, v]) => [k, Array.isArray(v) ? v.length : typeof v]),
+        ),
+      });
+      return;
+    }
+    view.preset(idx, key === 'left' || key === 'right' ? 'turn' : 'paint');
     selectAction(key);
   };
 $('pause').onclick = () => {

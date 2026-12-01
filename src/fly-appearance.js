@@ -134,6 +134,8 @@ export function createFlyMaterial(kind) {
       iridescence: wing ? 0.32 : 0,
       iridescenceIOR: 1.31,
       iridescenceThicknessRange: [210, 390],
+      emissive: 0x000000,
+      emissiveIntensity: 0,
     }),
     kind,
   );

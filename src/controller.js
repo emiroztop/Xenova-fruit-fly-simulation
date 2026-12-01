@@ -36,6 +36,7 @@ export class FlyController {
     this.cooldown = 0;
     this.escapeArmed = true;
     this.takeoffs = 0;
+    this.arousal = this.arousal ?? 0; // hormones.js (oktopamin) tarafından ayarlanır, 0..1
   }
   advance(input, dt) {
     if (
@@ -52,11 +53,14 @@ export class FlyController {
     const walking = Math.max(0, (wl + wr) / 2 - 6),
       reverse = Math.max(0, back - 25);
     const turn = Math.max(0, tl - 15) - Math.max(0, tr - 15);
-    const groundSpeed = 8 * Math.tanh(walking / 30) - 4 * Math.tanh(reverse / 90);
-    this.yawRate = relax(this.yawRate, 3.8 * Math.tanh(turn / 45), dt, 0.04);
+    // Oktopamin: daha hızlı yürüyüş, daha keskin dönüş, daha kolay kaçış
+    const a = this.arousal ?? 0;
+    const groundSpeed = (8 * Math.tanh(walking / 30) - 4 * Math.tanh(reverse / 90)) * (1 + 0.8 * a);
+    this.yawRate = relax(this.yawRate, 3.8 * (1 + 0.6 * a) * Math.tanh(turn / 45), dt, 0.04 * (1 - 0.4 * a));
+    const escapeThreshold = 100 * (1 - 0.4 * a);
     this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.mode === 'ground' && escape < 45) this.escapeArmed = true;
-    if (this.mode === 'ground' && escape > 100 && this.cooldown === 0 && this.escapeArmed) {
+    if (this.mode === 'ground' && escape > escapeThreshold && this.cooldown === 0 && this.escapeArmed) {
       this.mode = 'escape';
       this.escapeAge = 0;
       this.quietTime = 0;
@@ -67,8 +71,11 @@ export class FlyController {
     if (this.mode === 'escape') {
       this.escapeAge += dt;
       this.quietTime = escape < 45 ? this.quietTime + dt : 0;
-      // Escape activity sustains flight for 0.35–0.9 neural seconds.
-      if ((this.escapeAge >= 0.35 && this.quietTime >= 0.06) || this.escapeAge >= 0.9) {
+      // Escape activity sustains flight for 0.35–0.9 neural seconds (oktopamin ile kısalır/uzar).
+      if (
+        (this.escapeAge >= 0.35 * (1 - 0.3 * a) && this.quietTime >= 0.06) ||
+        this.escapeAge >= 0.9 * (1 + 0.4 * a)
+      ) {
         this.mode = 'landing';
         this.landingAge = 0;
       }
@@ -110,11 +117,12 @@ export class FlyController {
     this.flightBlend = clamp(this.y / 0.65, 0, 1);
     this.launch = this.mode === 'escape' ? clamp(1 - this.escapeAge / 0.06, 0, 1) : 0;
     this.landing = this.mode === 'landing' ? clamp(this.landingAge / 0.08, 0, 1) : 0;
+    // Oktopamin kanat açılışını hızlandırır.
     this.wingOpen = relax(
       this.wingOpen,
       this.mode === 'ground' ? 0 : 1,
       dt,
-      this.mode === 'ground' ? 0.065 : 0.022,
+      this.mode === 'ground' ? 0.065 * (1 - 0.5 * a) : 0.022 * (1 - 0.3 * a),
     );
     if (this.wingOpen < 0.0001) this.wingOpen = 0;
     const pitchTarget =
@@ -168,6 +176,7 @@ export class FlyController {
       launch: this.launch,
       landing: this.landing,
       behavior: this.behavior,
+      arousal: this.arousal ?? 0,
     };
   }
 }

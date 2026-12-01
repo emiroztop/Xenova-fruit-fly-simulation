@@ -276,6 +276,12 @@ export class FlyScene {
     // RAF may have evaluated the resting gait while meshes were downloading.
     this.lastGaitTime = undefined;
     this.applyPose(this.pose);
+    this.cuticleMaterial = null;
+    this.fly.traverse((o) => {
+      if (o.isMesh && o.material?.userData?.flySurface === 'cuticle')
+        this.cuticleMaterial = o.material;
+    });
+    this.panicColor = new THREE.Color(0x8b0000).convertSRGBToLinear();
   }
   setCamera(view) {
     const damping = this.controls.enableDamping;
@@ -334,6 +340,12 @@ export class FlyScene {
     this.next = { ...pose };
     this.interval = clamp(now - this.arrival, 10, 1000);
     this.arrival = now;
+    const a = pose.arousal ?? 0;
+    if (this.cuticleMaterial && a !== this.lastArousal) {
+      this.lastArousal = a;
+      this.cuticleMaterial.emissive.copy(this.panicColor).multiplyScalar(a);
+      this.cuticleMaterial.emissiveIntensity = 0.8 * a;
+    }
   }
   applyPose(p) {
     const target = new THREE.Vector3(...cameraTarget(p)),

@@ -1,4 +1,5 @@
 import { requestBytes } from './data-loader.js';
+import { getHormoneGroups } from './hormones.js';
 /** Soma coordinates projected into canvas space for rendering and hit tests. */
 export class BrainView {
   constructor(canvas, onPulse, onSelection) {
@@ -14,6 +15,7 @@ export class BrainView {
     this.onPulse = onPulse;
     this.onSelection = onSelection;
     this.neurons = [];
+    this.hormoneGroups = null;
     this.points = [];
     this.selection = new Set();
     this.brush = 21;
@@ -136,6 +138,7 @@ export class BrainView {
     }
     this.bc.fill();
     this.bc.globalAlpha = 1;
+    this.hormoneGroups = getHormoneGroups();
   }
   tooltip() {
     const tip = document.getElementById('neuron-tooltip');
@@ -163,6 +166,13 @@ export class BrainView {
     }
     const r = this.neurons[nearest.i];
     tip.textContent = `${r[1] || 'Unclassified type'}${r[3] ? ' · ' + (r[3] === 'L' ? 'Left' : r[3] === 'R' ? 'Right' : r[3]) : ''}\n${r[4] || 'Unknown transmitter'}\nDataset ID ${r[0]}`;
+    const oa = window.flyHormones?.glands.octopamine;
+    if (oa && this.hormoneGroups) {
+      if (this.hormoneGroups.lc4.has(nearest.i))
+        tip.textContent += `\nLC4 · oktopamin %${Math.round(oa.level * 100)}`;
+      else if (this.hormoneGroups.octopamine.has(nearest.i))
+        tip.textContent += `\nOA nöronu · salgılama %${Math.round(oa.level * 100)}`;
+    }
     tip.hidden = false;
     tip.style.left = Math.max(8, Math.min(this.w - 240, x + 18)) + 'px';
     tip.style.top = Math.max(6, Math.min(this.h - 82, y + 18)) + 'px';
@@ -228,6 +238,26 @@ export class BrainView {
     this.lastTickAt = performance.now();
     const c = this.fc;
     c.clearRect(0, 0, this.w, this.h);
+
+    // Oktopamin aurası: OA nöronlarını hormon seviyesine göre hafifçe kırmızıya boya
+    const oa = window.flyHormones?.glands.octopamine;
+    if (oa && this.hormoneGroups && oa.level > 0.02) {
+      c.save();
+      c.globalAlpha = 0.06 + 0.18 * oa.level;
+      c.fillStyle = oa.color;
+      c.beginPath();
+      for (const i of this.hormoneGroups.octopamine) {
+        const p = this.byIndex.get(i);
+        if (p) {
+          c.moveTo(p.x + 3, p.y);
+          c.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        }
+      }
+      c.fill();
+      c.restore();
+    }
+
+    // Ateşleyen nöronlar
     c.fillStyle = '#ffd180';
     for (let bucket = 0; bucket < 3; bucket++) {
       c.globalAlpha = [0.55, 0.8, 1][bucket];

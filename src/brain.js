@@ -73,6 +73,8 @@ export class BrainCPU {
     const { v, g, until, counts, active, present } = this,
       t = this.tick,
       p = PARAMETERS;
+    const threshold = p.threshold;
+    const refractory = p.refractory;
     const fired = [];
     let kept = 0;
     for (let k = 0; k < this.activeCount; k++) {
@@ -87,7 +89,7 @@ export class BrainCPU {
       if (t >= until[i]) {
         v[i] = p.rest + (v[i] - p.rest) * EM + g[i] * COUPLING;
         g[i] *= ES;
-        if (v[i] > p.threshold) fired.push(i);
+        if (v[i] > threshold) fired.push(i);
       }
     }
     this.activeCount = kept;
@@ -119,7 +121,7 @@ export class BrainCPU {
     for (const i of fired) {
       v[i] = p.rest;
       g[i] = 0;
-      until[i] = t + (rates[i] > 0 ? 0 : p.refractory);
+      until[i] = t + (rates[i] > 0 ? 0 : refractory);
       counts[i]++;
     }
     this.history[t % 19] = [];

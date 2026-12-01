@@ -2,6 +2,7 @@
 export const PULSE_ENVELOPES = Object.freeze({
   paint: Object.freeze({ holdMs: 80, decayMs: 180, durationMs: 1000 }),
   turn: Object.freeze({ holdMs: 650, decayMs: 220, durationMs: 2500 }),
+  drive: Object.freeze({ holdMs: 900, decayMs: 150, durationMs: 1300 }),
 });
 export class PulseBank {
   constructor(n) {

@@ -1,4 +1,4 @@
-import{a as e,i as t,n,o as r,t as i}from"./worker-UEKvcxG0.js";var a=`// Outgoing CSR: four spiking sources per workgroup, 32 lanes per source.
+import{a as e,i as t,n,o as r,t as i}from"./worker-B5qD53TG.js";var a=`// Outgoing CSR: four spiking sources per workgroup, 32 lanes per source.
 // Integer atomics make accumulation independent of edge processing order.
 struct Params {
   n: u32, tick: u32, edges: u32, silent: u32,
