@@ -5,6 +5,7 @@ let graph,
   brain,
   groups,
   pulses,
+  lesioned = new Set(),
   backend = 'cpu',
   generation = 0;
 let queue = Promise.resolve();
@@ -51,7 +52,13 @@ async function handle(m) {
     generation = m.generation;
     await brain.reset();
     pulses.reset();
+    if (lesioned.size) brain.setLesion([...lesioned], true); // lezyonlar reset'ten sonra da kalır
     postMessage({ type: 'reset', generation });
+  } else if (m.type === 'lesion') {
+    const indices = m.all ? [...lesioned] : [...m.indices];
+    for (const i of indices) m.on ? lesioned.add(i) : lesioned.delete(i);
+    brain.setLesion(indices, m.on);
+    postMessage({ type: 'lesion', count: lesioned.size });
   } else if (m.type === 'clear') {
     pulses.reset();
   } else if (m.type === 'step') {

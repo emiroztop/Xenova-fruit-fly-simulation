@@ -57,6 +57,14 @@ export class BrainCPU {
     this.present = new Uint8Array(n);
     this.activeCount = 0;
   }
+  // Lezyon (Kir benzeri susturma): nöron kalıcı refrakter olur; ne ateşler ne girdi toplar.
+  setLesion(indices, on) {
+    for (const i of indices) {
+      this.v[i] = PARAMETERS.rest;
+      this.g[i] = 0;
+      this.until[i] = on ? 0xffffffff : 0;
+    }
+  }
   activate(i) {
     if (!this.present[i]) {
       this.present[i] = 1;

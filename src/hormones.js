@@ -104,10 +104,16 @@ class ShockGland {
     if (this.armed && excess > this.threshold) {
       this.armed = false;
       // log₁₀(1 + şok) ile ölçeklenen genlik
-      const amp = clamp01(Math.log10(1 + excess) / this.ampScale);
-      const wave = { t: 0, amp };
+      const wave = { t: 0, amp: 0 };
+      this.shapeWave(wave, excess);
       this.waves.push(wave);
-      this.lastShock = { amp, phase: 'yükselme', age: 0, wave };
+      this.lastShock = { amp: wave.amp, phase: 'yükselme', age: 0, wave };
+    }
+    // Son dalga hâlâ yükselme/platodaysa şoku zirveye göre büyüt (tetik anına göre değil)
+    const lw = this.lastShock.wave;
+    if (lw && !this.armed && lw.t < lw.riseDur + lw.plateau && excess > lw.peak) {
+      this.shapeWave(lw, excess);
+      this.lastShock.amp = lw.amp;
     }
 
     // 3) Dalgaları ilerlet ve üst üste bindir
@@ -116,7 +122,7 @@ class ShockGland {
       const w = this.waves[i];
       w.t += dt;
       const env = this.envelope(w);
-      if (env < 1e-3 && w.t > this.riseDur + this.plateauDur + this.fallTau * 5) {
+      if (env < 1e-3 && w.t > w.riseDur + w.plateau + w.fallTau * 5) {
         this.waves.splice(i, 1);
         continue;
       }
@@ -127,8 +133,8 @@ class ShockGland {
     if (this.lastShock.wave) {
       const w = this.lastShock.wave;
       this.lastShock.age = w.t;
-      if (w.t < this.riseDur) this.lastShock.phase = 'yükselme';
-      else if (w.t < this.riseDur + this.plateauDur) this.lastShock.phase = 'plato';
+      if (w.t < w.riseDur) this.lastShock.phase = 'yükselme';
+      else if (w.t < w.riseDur + w.plateau) this.lastShock.phase = 'plato';
       else this.lastShock.phase = 'düşüş';
     }
 
@@ -142,16 +148,29 @@ class ShockGland {
     this.level = clamp01(total * this.reserve);
   }
 
+  // Makaledeki gibi: şok seviyesi S = fazla aktivite / eşik, k = log₁₀(1 + S)
+  //   yükselme ∝ 1/k (büyük şok hızlı yükselir), plato ∝ k, düşüş ∝ k (uzun sürer)
+  // k = 1 olduğunda (S = 9) temel süreler kullanılır.
+  shapeWave(w, excess) {
+    const k = Math.max(0.3, Math.log10(1 + excess / this.threshold));
+    w.peak = excess;
+    w.amp = clamp01(Math.log10(1 + excess) / this.ampScale);
+    w.riseTau = this.tauRise / k;
+    w.riseDur = w.riseTau * 3;
+    w.plateau = this.plateauDur * k;
+    w.fallTau = this.fallTau * k;
+  }
+
   // Tek bir dalganın zarfı (yükselme-plato-düşüş)
   envelope(w) {
     const t = w.t;
-    if (t < this.riseDur) {
-      const norm = 1 - Math.exp(-this.riseDur / this.tauRise);
-      return (w.amp * (1 - Math.exp(-t / this.tauRise))) / norm;
+    if (t < w.riseDur) {
+      const norm = 1 - Math.exp(-w.riseDur / w.riseTau);
+      return (w.amp * (1 - Math.exp(-t / w.riseTau))) / norm;
     }
-    const plateauEnd = this.riseDur + this.plateauDur;
+    const plateauEnd = w.riseDur + w.plateau;
     if (t < plateauEnd) return w.amp;
-    return w.amp * Math.exp(-(t - plateauEnd) / this.fallTau);
+    return w.amp * Math.exp(-(t - plateauEnd) / w.fallTau);
   }
 
   // Panelde ek satır olarak gösterilecek şok bilgisi

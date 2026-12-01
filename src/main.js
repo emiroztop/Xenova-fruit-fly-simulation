@@ -158,7 +158,6 @@ window.flyDrive = (key, strength = 160) => {
     return false;
   }
   const turn = key === 'left' || key === 'right';
-  console.log('flyDrive', key, '→', idx.length, 'neurons');
   sendPulse(idx, {
     profile: turn ? 'turn' : key === 'escape' ? 'paint' : 'drive',
     replace: true,
@@ -167,6 +166,13 @@ window.flyDrive = (key, strength = 160) => {
   return true;
 };
 
+// Laboratuvar için: nöronları sustur (on=true) veya geri aç. all=true: tüm lezyonları kaldır.
+window.flyLesion = (indices, on, all = false) => {
+  if (!ready) return false;
+  worker.postMessage({ type: 'lesion', indices: Uint32Array.from(indices ?? []), on, all });
+  return true;
+};
+window.flyReset = () => $('reset').click();
 // Görsel algı için: herhangi bir nöron grubuna verilen frekansta kısa darbe
 window.flyStimulate = (indices, strength, replace = false) => {
   if (!ready || !indices?.length) return false;

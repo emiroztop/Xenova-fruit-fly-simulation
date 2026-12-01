@@ -171,6 +171,16 @@ export class BrainGPU {
     this.device.queue.submit([encoder.finish()]);
   }
 
+  // Lezyon (Kir benzeri susturma): state.until = maks → nöron hiç entegre etmez ve ateşlemez.
+  setLesion(indices, on) {
+    const record = new ArrayBuffer(16),
+      view = new DataView(record);
+    view.setFloat32(0, PARAMETERS.rest, true); // v
+    view.setFloat32(4, 0, true); // g
+    view.setUint32(8, on ? 0xffffffff : 0, true); // until
+    for (const i of indices) this.device.queue.writeBuffer(this.state, i * 16, record);
+  }
+
   async batch(steps, rates, silenced = false) {
     if (this.loss.message) throw Error(this.loss.message);
     if (!Number.isInteger(steps) || steps < 1 || steps > MAX_STEPS)

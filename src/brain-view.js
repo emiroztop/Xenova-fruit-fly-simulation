@@ -167,10 +167,11 @@ export class BrainView {
     const r = this.neurons[nearest.i];
     tip.textContent = `${r[1] || 'Unclassified type'}${r[3] ? ' · ' + (r[3] === 'L' ? 'Left' : r[3] === 'R' ? 'Right' : r[3]) : ''}\n${r[4] || 'Unknown transmitter'}\nDataset ID ${r[0]}`;
     const oa = window.flyHormones?.glands.octopamine;
-    if (oa && this.hormoneGroups) {
-      if (this.hormoneGroups.lc4.has(nearest.i))
+    const hg = getHormoneGroups();
+    if (oa && hg) {
+      if (hg.sets.lc4.has(nearest.i))
         tip.textContent += `\nLC4 · oktopamin %${Math.round(oa.level * 100)}`;
-      else if (this.hormoneGroups.octopamine.has(nearest.i))
+      else if (hg.sets.octopamine.has(nearest.i))
         tip.textContent += `\nOA nöronu · salgılama %${Math.round(oa.level * 100)}`;
     }
     tip.hidden = false;
@@ -241,12 +242,13 @@ export class BrainView {
 
     // Oktopamin aurası: OA nöronlarını hormon seviyesine göre hafifçe kırmızıya boya
     const oa = window.flyHormones?.glands.octopamine;
-    if (oa && this.hormoneGroups && oa.level > 0.02) {
+    const hg = getHormoneGroups();
+    if (oa && hg && oa.level > 0.02) {
       c.save();
       c.globalAlpha = 0.06 + 0.18 * oa.level;
       c.fillStyle = oa.color;
       c.beginPath();
-      for (const i of this.hormoneGroups.octopamine) {
+      for (const i of hg.octopamine) {
         const p = this.byIndex.get(i);
         if (p) {
           c.moveTo(p.x + 3, p.y);
